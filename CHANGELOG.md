@@ -12,6 +12,11 @@ Added
   fill in), dispatched with `gh workflow run full-run.yml -f config=frontier`.
   Capped at $15 per run.
 - `scripts/ci/results-gate.py`: decides what the full-run workflow may commit.
+- `runs/frontier-vs-local.yaml` and `docs/frontier-vs-local-run.md`: a by-hand
+  run on a GPU host that assesses the labs with Claude Fable 5.2 and Opus 5.5
+  through the API beside Qwen3.8-27B (FP8) and GLM-5.3-Flash (UD-Q4_K_XL)
+  served locally, under the agent limits of `runs/frontier.yaml`. Capped at
+  $20 per run. Not run yet.
 
 Fixed
 - The per-run and per-model USD caps applied to each (lab, model) assessment
