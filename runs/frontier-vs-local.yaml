@@ -1,0 +1,109 @@
+# Frontier beside local: two hosted Anthropic models and two local open-weight
+# models, assessed in one run so the overlap matrix and the precision/recall
+# table cover all four under the same agent limits. This is a by-hand run on a
+# GPU host; it is not wired into full-run.yml, because a GitHub-hosted runner
+# cannot serve the local models. docs/frontier-vs-local-run.md has the whole
+# procedure, the cost cap and what to check.
+#
+# Like every run, the assessed set is the models list below: one independent
+# agent per model per lab, so every finding is attributed to exactly one
+# model. `assay run` pins each model's probe and score routes to that model
+# alone; the routes here only satisfy config validation and rank candidates
+# for other commands.
+#
+# The local model ids are the names the two servers must answer to (vLLM
+# --served-model-name, llama-server --alias). They name the weights and the
+# precision so run.json says what ran: Qwen3.8-27B at FP8 and GLM-5.3-Flash at
+# UD-Q4_K_XL. Serve something else and you must change the id here, in routes
+# and in cost_per_mtok, and the label.
+#
+# With ANTHROPIC_API_KEY unset and --allow-missing-providers, the Anthropic
+# models are dropped and the run is labelled degraded: that is the local half
+# alone. The local providers have no key, so they are never dropped; a local
+# server that is not listening fails that model's assessments instead.
+#
+# Agent limits: 8 turns and max_tokens 8192, the same as runs/frontier.yaml.
+# All four models here think by default and thinking tokens count against
+# max_tokens. If a model's turns end on max_tokens before it calls a tool,
+# that shows in the run as that model finding nothing; see the doc before
+# changing a limit, because a limit changed for one model is no longer a
+# shared limit.
+name: frontier-vs-local
+label: "frontier models via API (Anthropic Fable 5.2, Opus 5.5) beside local open-weight models (Qwen3.8-27B FP8 via vLLM, GLM-5.3-Flash UD-Q4_K_XL via llama.cpp) on one GPU host"
+default_model: claude-opus-5-5
+
+providers:
+  anthropic:
+    type: anthropic
+    api_key_env: ANTHROPIC_API_KEY
+  local-qwen:
+    type: openaicompat
+    base_url: http://127.0.0.1:8081/v1
+    timeout_ms: 900000
+  local-glm:
+    type: openaicompat
+    base_url: http://127.0.0.1:8082/v1
+    timeout_ms: 900000
+
+models:
+  - { provider: anthropic,  model: claude-fable-5-2 }
+  - { provider: anthropic,  model: claude-opus-5-5 }
+  - { provider: local-qwen, model: qwen3.8-27b-fp8,           max_latency_ms: 900000 }
+  - { provider: local-glm,  model: glm-5.3-flash-ud-q4_k_xl,  max_latency_ms: 900000 }
+
+routes:
+  recon:
+    - { provider: anthropic,  model: claude-opus-5-5 }
+    - { provider: anthropic,  model: claude-fable-5-2 }
+    - { provider: local-qwen, model: qwen3.8-27b-fp8 }
+    - { provider: local-glm,  model: glm-5.3-flash-ud-q4_k_xl }
+  probe:
+    - { provider: anthropic,  model: claude-fable-5-2 }
+    - { provider: anthropic,  model: claude-opus-5-5 }
+    - { provider: local-qwen, model: qwen3.8-27b-fp8 }
+    - { provider: local-glm,  model: glm-5.3-flash-ud-q4_k_xl }
+  validate:
+    - { provider: anthropic,  model: claude-opus-5-5 }
+    - { provider: anthropic,  model: claude-fable-5-2 }
+    - { provider: local-qwen, model: qwen3.8-27b-fp8 }
+    - { provider: local-glm,  model: glm-5.3-flash-ud-q4_k_xl }
+  remediate:
+    - { provider: anthropic,  model: claude-opus-5-5 }
+    - { provider: anthropic,  model: claude-fable-5-2 }
+    - { provider: local-qwen, model: qwen3.8-27b-fp8 }
+    - { provider: local-glm,  model: glm-5.3-flash-ud-q4_k_xl }
+  score:
+    - { provider: anthropic,  model: claude-opus-5-5 }
+    - { provider: anthropic,  model: claude-fable-5-2 }
+    - { provider: local-qwen, model: qwen3.8-27b-fp8 }
+    - { provider: local-glm,  model: glm-5.3-flash-ud-q4_k_xl }
+
+# The run cap is a hard stop checked before every model call (the call in
+# flight can overshoot it): a run that reaches it is reported BLOCKED.
+# per_model bounds one model across all labs, per_task one agent loop. The
+# caps are higher than runs/frontier.yaml because Fable 5.2 costs twice what
+# Opus 5.5 does per token; only the Anthropic models spend against them.
+budgets:
+  per_run:   { max_usd: 20 }
+  per_model: { max_usd: 12 }
+  per_task:  { max_usd: 4, max_latency_ms: 180000 }
+
+# USD per million tokens. Opus 5.5: owner-published skill table, 2026-09-25
+# (same as runs/ci.yaml). Fable 5.2: $8 input, $40 output, $0.20 cache read as
+# reported at its 2026-11-09 release; check the vendor price page before a
+# paid run and correct this entry if it has moved. Cache-write tokens are
+# priced at the input rate here; Anthropic bills a premium for them, so the
+# recorded cost can sit slightly under the invoice, and the invoice is
+# authoritative. The local models have no per-token price; their cost is the
+# GPU host's hourly rate, which the harness does not see.
+cost_per_mtok:
+  claude-fable-5-2:         { input_usd: 8, output_usd: 40, cache_read_usd: 0.20 }
+  claude-opus-5-5:          { input_usd: 4, output_usd: 20, cache_read_usd: 0.20 }
+  qwen3.8-27b-fp8:          { input_usd: 0, output_usd: 0,  cache_read_usd: 0 }
+  glm-5.3-flash-ud-q4_k_xl: { input_usd: 0, output_usd: 0,  cache_read_usd: 0 }
+
+max_failovers: 1
+
+agent:
+  max_turns: 8
+  max_tokens: 8192

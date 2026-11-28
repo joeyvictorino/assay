@@ -109,6 +109,11 @@ committed run. `results/README.md` has the full table and the two superseded
 runs. A run with frontier models needs API keys; the procedure is
 [docs/frontier-run.md](docs/frontier-run.md).
 
+A run that puts two frontier models beside two larger local models on a GPU
+host (Qwen3.8-27B and GLM-5.3-Flash) is configured in
+`runs/frontier-vs-local.yaml` and has not been run yet; the procedure is
+[docs/frontier-vs-local-run.md](docs/frontier-vs-local-run.md).
+
 ## Install
 
 Release binaries for macOS and Linux (amd64, arm64) with `checksums.txt` are on the
